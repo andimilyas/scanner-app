@@ -21,7 +21,9 @@ import CameraBarcodeScanner from "@/components/CameraBarcodeScanner";
 import { isTouchPrimaryDevice, isEditableInputTarget } from "@/app/lib/device";
 import {
   SCAN_DEDUP_MS,
+  SCAN_IDLE_SUBMIT_MS,
   isScanTerminator,
+  charFromKeyEvent,
   appendScannerChar,
   flushScannerBuffer,
 } from "@/app/lib/hardware-scanner";
@@ -131,6 +133,7 @@ const WorkstationContent: React.FC = () => {
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scannerBufferRef = useRef("");
   const lastScannerKeyRef = useRef(0);
+  const idleSubmitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingScanRef = useRef<string | null>(null);
   const processScanRef = useRef<(data: string) => void>(() => {});
   /** Default true: jangan autofocus sampai tahu perangkat (cegah keyboard di HP). */
@@ -205,22 +208,27 @@ const WorkstationContent: React.FC = () => {
     if (isHydrated && isLoggedIn && user?.no_absen) fetchHistory();
   }, [isHydrated, isLoggedIn, user?.no_absen, fetchHistory]);
 
-  // Reset state scan saat ganti Validasi ↔ Pemberian
+  // Reset state scan saat ganti Validasi ↔ Pemberian / cara input
   useEffect(() => {
     lastScanDedupRef.current = null;
     processingRef.current = false;
     scannerBufferRef.current = "";
+    lastScannerKeyRef.current = 0;
+    if (idleSubmitTimerRef.current) {
+      clearTimeout(idleSubmitTimerRef.current);
+      idleSubmitTimerRef.current = null;
+    }
     if (hardwareInputRef.current) hardwareInputRef.current.value = "";
 
     if (isHydrated && isLoggedIn && isHardwareInput && !isTouchDevice) {
-      const t = setTimeout(() => focusHardwareInput(), 200);
+      const t = setTimeout(() => focusHardwareInput(), 50);
       return () => clearTimeout(t);
     }
   }, [
     mode,
+    isHardwareInput,
     isHydrated,
     isLoggedIn,
-    isHardwareInput,
     isTouchDevice,
     focusHardwareInput,
   ]);
@@ -228,6 +236,7 @@ const WorkstationContent: React.FC = () => {
   useEffect(() => {
     return () => {
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      if (idleSubmitTimerRef.current) clearTimeout(idleSubmitTimerRef.current);
     };
   }, []);
 
@@ -383,14 +392,38 @@ const WorkstationContent: React.FC = () => {
   const submitHardwareScan = useCallback(
     (raw: string) => {
       const code = flushScannerBuffer(raw);
+      scannerBufferRef.current = "";
+      lastScannerKeyRef.current = 0;
+      if (hardwareInputRef.current) hardwareInputRef.current.value = "";
+      if (idleSubmitTimerRef.current) {
+        clearTimeout(idleSubmitTimerRef.current);
+        idleSubmitTimerRef.current = null;
+      }
       if (code.length > 0) void processScan(code);
     },
     [processScan]
   );
 
-  // Alat scanner (PC & HP): tangkap keystroke global — tetap jalan meski fokus di tombol nav
+  /**
+   * Alat scanner (PC & HP):
+   * - Selalu buffer di window (capture), jangan andalkan fokus input
+   * - Enter/Tab = submit
+   * - Auto-submit setelah jeda singkat (scanner tanpa suffix Enter)
+   * - Cegah date picker / tombol mencuri karakter scanner
+   */
   useEffect(() => {
     if (!isHardwareInput || !isHydrated || !isLoggedIn) return;
+
+    const scheduleIdleSubmit = () => {
+      if (idleSubmitTimerRef.current) clearTimeout(idleSubmitTimerRef.current);
+      idleSubmitTimerRef.current = setTimeout(() => {
+        idleSubmitTimerRef.current = null;
+        const code = flushScannerBuffer(scannerBufferRef.current);
+        if (code.length >= MIN_BARCODE_LENGTH) {
+          submitHardwareScan(code);
+        }
+      }, SCAN_IDLE_SUBMIT_MS);
+    };
 
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target;
@@ -398,20 +431,21 @@ const WorkstationContent: React.FC = () => {
         target instanceof HTMLInputElement &&
         target.dataset.scannerInput === "true";
 
-      if (isEditableInputTarget(target) && !isScannerInput) return;
+      // Hanya skip jika user memang sedang ketik di text field (bukan date)
+      if (isEditableInputTarget(target) && !isScannerInput) {
+        return;
+      }
 
       const now = Date.now();
 
       if (isScanTerminator(e.key)) {
-        let code = "";
-        if (isScannerInput && target instanceof HTMLInputElement) {
-          code = flushScannerBuffer(target.value);
-          target.value = "";
-        } else {
-          code = flushScannerBuffer(scannerBufferRef.current);
-          scannerBufferRef.current = "";
-        }
-        lastScannerKeyRef.current = now;
+        const fromInput =
+          isScannerInput && target instanceof HTMLInputElement
+            ? target.value
+            : "";
+        const code = flushScannerBuffer(
+          scannerBufferRef.current || fromInput
+        );
         if (code.length > 0) {
           e.preventDefault();
           e.stopPropagation();
@@ -420,23 +454,55 @@ const WorkstationContent: React.FC = () => {
         return;
       }
 
-      if (isScannerInput) return;
+      const char = charFromKeyEvent(e);
+      if (!char) return;
 
-      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        const next = appendScannerChar(
-          scannerBufferRef.current,
-          e.key,
-          lastScannerKeyRef.current,
-          now
-        );
-        scannerBufferRef.current = next.buffer;
-        lastScannerKeyRef.current = next.lastKeyAt;
+      // Selalu isi buffer sendiri (jangan andalkan value input tersembunyi)
+      const next = appendScannerChar(
+        scannerBufferRef.current,
+        char,
+        lastScannerKeyRef.current,
+        now
+      );
+      scannerBufferRef.current = next.buffer;
+      lastScannerKeyRef.current = next.lastKeyAt;
+
+      e.preventDefault();
+      e.stopPropagation();
+      scheduleIdleSubmit();
+    };
+
+    // Klik di area kosong → fokus kembali ke input scanner (PC)
+    const onPointerDown = (e: PointerEvent) => {
+      if (isTouchDevice) return;
+      const el = e.target;
+      if (!(el instanceof HTMLElement)) return;
+      if (el.closest("input:not([data-scanner-input]), textarea, select, a, button")) {
+        return;
       }
+      focusHardwareInput();
     };
 
     window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [isHardwareInput, isHydrated, isLoggedIn, submitHardwareScan]);
+    window.addEventListener("pointerdown", onPointerDown, true);
+    focusHardwareInput();
+
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      if (idleSubmitTimerRef.current) {
+        clearTimeout(idleSubmitTimerRef.current);
+        idleSubmitTimerRef.current = null;
+      }
+    };
+  }, [
+    isHardwareInput,
+    isHydrated,
+    isLoggedIn,
+    isTouchDevice,
+    submitHardwareScan,
+    focusHardwareInput,
+  ]);
 
   const apiForDate = apiHistory.filter(
     (item) => toDateString(item.timestamp) === filterDate
@@ -492,9 +558,19 @@ const WorkstationContent: React.FC = () => {
           data-scanner-input="true"
           aria-hidden={isTouchDevice}
           aria-label="Input scanner barcode"
-          className="sr-only fixed top-0 left-0 w-px h-px opacity-0 pointer-events-none"
+          className="sr-only fixed top-0 left-0 w-px h-px opacity-0"
           onBlur={() => {
-            if (!processingRef.current && !isTouchDevice) focusHardwareInput();
+            // PC: kembalikan fokus setelah klik UI (nav/filter), kecuali date/select
+            if (processingRef.current || isTouchDevice) return;
+            const active = document.activeElement;
+            if (
+              active instanceof HTMLInputElement ||
+              active instanceof HTMLSelectElement ||
+              active instanceof HTMLTextAreaElement
+            ) {
+              if (active.dataset.scannerInput !== "true") return;
+            }
+            focusHardwareInput();
           }}
         />
       )}
