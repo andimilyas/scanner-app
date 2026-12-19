@@ -5,9 +5,11 @@ import { useApp } from "@/app/context/AppContext";
 import React, { useCallback, useEffect, useRef, useState, Suspense } from "react";
 import BottomNavigation from "@/components/BottomNavigation";
 import Header from "@/components/header";
+import AppFooter from "@/components/AppFooter";
 import {
   ClipboardCheck,
   Scan,
+  HandHelping,
   RefreshCw,
   Calendar,
   CheckCircle2,
@@ -600,7 +602,7 @@ const WorkstationContent: React.FC = () => {
                 {mode === "validation" ? (
                   <ClipboardCheck className="w-5 h-5" />
                 ) : (
-                  <Scan className="w-5 h-5" />
+                  <HandHelping className="w-5 h-5" />
                 )}
               </div>
               <div className="min-w-0">
@@ -834,7 +836,7 @@ const WorkstationContent: React.FC = () => {
                   ) : row.mode === "validation" ? (
                     <ClipboardCheck className="w-4 h-4 text-indigo-600" />
                   ) : (
-                    <Scan className="w-4 h-4 text-green-600" />
+                    <HandHelping className="w-4 h-4 text-green-600" />
                   )}
                 </div>
                 <div className="flex-1 min-w-0">
@@ -867,6 +869,7 @@ const WorkstationContent: React.FC = () => {
         </div>
       </main>
 
+      <AppFooter />
       <BottomNavigation />
     </div>
   );

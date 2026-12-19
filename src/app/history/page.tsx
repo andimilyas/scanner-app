@@ -2,9 +2,10 @@
 import React, { useEffect, useState, useCallback } from "react";
 import Header from "@/components/header";
 import BottomNavigation from "@/components/BottomNavigation";
+import AppFooter from "@/components/AppFooter";
 import { useApp } from "@/app/context/AppContext";
 import { useRouter } from "next/navigation";
-import { ClipboardCheck, Scan, RefreshCw, Filter } from "lucide-react";
+import { ClipboardCheck, HandHelping, RefreshCw, Filter } from "lucide-react";
 
 interface HistoryItem {
   id: string;
@@ -112,7 +113,7 @@ function HistoryPage() {
   }, {} as Record<string, HistoryItem[]>);
 
   return (
-    <div className="flex flex-col min-h-screen bg-gray-50">
+    <div className="flex flex-col min-h-screen bg-gray-50 pb-24">
       <Header
         showBack={true}
         title="Riwayat Scan"
@@ -120,7 +121,7 @@ function HistoryPage() {
         currentPage="history"
       />
 
-      <main className="flex-1 flex flex-col px-4 py-6 max-w-2xl mx-auto w-full pb-24">
+      <main className="flex-1 flex flex-col px-4 py-6 max-w-2xl mx-auto w-full">
         {/* Header Section */}
         <div className="flex items-center justify-between mb-6">
           <div>
@@ -283,7 +284,7 @@ function HistoryPage() {
                               }`}
                             />
                           ) : (
-                            <Scan
+                            <HandHelping
                               className={`w-5 h-5 ${
                                 item.mode === "dispensing"
                                   ? "text-indigo-600"
@@ -382,7 +383,7 @@ function HistoryPage() {
                     }`}
                   >
                     <span className="inline-flex items-center gap-2 justify-center">
-                      <Scan className="w-4 h-4" /> Pemberian
+                      <HandHelping className="w-4 h-4" /> Pemberian
                     </span>
                   </button>
                 </div>
@@ -425,6 +426,7 @@ function HistoryPage() {
         </div>
       )}
 
+      <AppFooter />
       <BottomNavigation />
     </div>
   );

@@ -2,11 +2,10 @@
 
 import React, { Suspense } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
-import { History, ClipboardCheck, Scan, LogOut } from "lucide-react";
+import { History, ClipboardCheck, HandHelping, LogOut } from "lucide-react";
 import { useApp } from "@/app/context/AppContext";
 import {
   LAST_MODE_KEY,
-  LAST_INPUT_KEY,
   buildScannerUrl,
   parseScanInput,
   type ScanMode,
@@ -89,12 +88,13 @@ function BottomNavigationInner() {
 
   const handleLogout = async () => {
     try {
-      await fetch("/api/logout", { method: "POST" });
+      const res = await fetch("/bff/auth/logout", { method: "POST" }).then((r) => r.json()).catch(() => null);
+      logout();
+      window.location.href = res?.data?.redirect ?? "/login";
     } catch {
-      // tetap logout lokal meski API gagal
+      logout();
+      window.location.href = "/login";
     }
-    logout();
-    router.push("/login");
   };
 
   return (
@@ -121,7 +121,7 @@ function BottomNavigationInner() {
           label="Pemberian"
           accent="green"
           onClick={() => goToMode("dispensing")}
-          icon={<Scan className="w-5 h-5" />}
+          icon={<HandHelping className="w-5 h-5" />}
         />
 
         <NavItem

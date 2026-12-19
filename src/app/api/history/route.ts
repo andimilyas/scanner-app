@@ -1,20 +1,22 @@
 import { NextResponse } from "next/server";
 import { getSimartDB } from "@/app/lib/db";
 import { parseSqlServerLocalDateTime } from "@/app/lib/datetime";
+import { readSession } from "@/app/lib/sso-server";
 import type { NextRequest } from "next/server";
 
 export async function GET(req: NextRequest) {
   try {
-    const searchParams = req.nextUrl.searchParams;
-    const userNoAbsen = searchParams.get("user");
-    const limit = parseInt(searchParams.get("limit") || "20");
-    
-    if (!userNoAbsen) {
-      return NextResponse.json({ 
-        success: false, 
-        error: "User tidak ditemukan." 
-      }, { status: 400 });
+    const session = readSession(req);
+    if (!session) {
+      return NextResponse.json(
+        { success: false, error: "Sesi login berakhir. Silakan masuk kembali." },
+        { status: 401 }
+      );
     }
+
+    const searchParams = req.nextUrl.searchParams;
+    const userNoAbsen = session.no_absen;
+    const limit = parseInt(searchParams.get("limit") || "20");
 
     const pool = await getSimartDB();
 

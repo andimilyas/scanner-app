@@ -30,6 +30,8 @@ interface AppProviderProps {
   children: ReactNode;
 }
 
+const SCAN_STATE_KEY = "scanner_app_scan_state";
+
 export function AppProvider({ children }: AppProviderProps) {
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(false);
   const [user, setUser] = useState<User | null>(null);
@@ -38,89 +40,64 @@ export function AppProvider({ children }: AppProviderProps) {
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isHydrated, setIsHydrated] = useState<boolean>(false);
 
-  // Ensure hydration completes even if session restoration fails
   useEffect(() => {
-    const initializeApp = () => {
+    const initializeApp = async () => {
       try {
-        const savedSession = sessionStorage.getItem('scanner_app_session');
-
-        if (savedSession) {
-          const sessionData = JSON.parse(savedSession);
-          const SESSION_EXPIRY = 8 * 60 * 60 * 1000;
-
-          // Check session expiry
-          if (sessionData.timestamp && (Date.now() - sessionData.timestamp) > SESSION_EXPIRY) {
-            sessionStorage.removeItem('scanner_app_session');
-            setIsLoggedIn(false);
-          } else if (sessionData.isLoggedIn && sessionData.user) {
+        const res = await fetch("/bff/auth/me", { cache: "no-store" });
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.success && data.user?.no_absen) {
             setIsLoggedIn(true);
-            setUser(sessionData.user);
-            if (sessionData.scanResult) setScanResult(sessionData.scanResult);
-            if (sessionData.scanMode) setScanMode(sessionData.scanMode);
-            console.log('Session restored successfully');
+            setUser(data.user);
           } else {
             setIsLoggedIn(false);
+            setUser(null);
           }
         } else {
           setIsLoggedIn(false);
+          setUser(null);
+        }
+
+        const saved = sessionStorage.getItem(SCAN_STATE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed.scanResult) setScanResult(parsed.scanResult);
+          if (parsed.scanMode) setScanMode(parsed.scanMode);
         }
       } catch (error) {
-        console.error('Error loading session:', error);
-        sessionStorage.removeItem('scanner_app_session');
+        console.error("Error loading session:", error);
         setIsLoggedIn(false);
+        setUser(null);
       } finally {
         setIsLoading(false);
-        setIsHydrated(true); // Ensure hydration completes
+        setIsHydrated(true);
       }
     };
 
-    initializeApp();
+    void initializeApp();
   }, []);
 
-  // Add loading state management for smoother transitions
   useEffect(() => {
-    if (isLoading) {
-      console.log('Loading state active');
-    } else {
-      console.log('Loading state inactive');
+    if (!isHydrated) return;
+    if (typeof window !== "undefined") {
+      sessionStorage.setItem(
+        SCAN_STATE_KEY,
+        JSON.stringify({ scanResult, scanMode })
+      );
     }
-  }, [isLoading]);
+  }, [scanResult, scanMode, isHydrated]);
 
-  // Save session to localStorage whenever state changes
-  useEffect(() => {
-    if (!isHydrated) return; // Avoid saving before hydration
-    if (typeof window !== 'undefined') {
-      const sessionData = {
-        isLoggedIn,
-        user,
-        scanResult,
-        scanMode,
-        timestamp: Date.now()
-      };
-      
-      if (isLoggedIn) {
-        sessionStorage.setItem('scanner_app_session', JSON.stringify(sessionData));
-      } else {
-        sessionStorage.removeItem('scanner_app_session');
-      }
-    }
-  }, [isLoggedIn, user, scanResult, scanMode, isHydrated]);
-
-  // Logout function
   const logout = () => {
     setIsLoggedIn(false);
     setUser(null);
     setScanResult(null);
     setScanMode(null);
     setIsLoading(false);
-    
-    // Clear localStorage
-    if (typeof window !== 'undefined') {
-      sessionStorage.removeItem('scanner_app_session');
+
+    if (typeof window !== "undefined") {
+      sessionStorage.removeItem(SCAN_STATE_KEY);
+      sessionStorage.removeItem("scanner_app_session");
     }
-    
-    // Log logout event
-    console.log('User logged out successfully');
   };
 
   return (

@@ -5,28 +5,17 @@ import { useApp } from "@/app/context/AppContext";
 import { buildScannerUrl, defaultScanInput } from "@/app/lib/scanner-nav";
 
 export default function RootPage() {
-  const { isHydrated } = useApp();
+  const { isHydrated, isLoggedIn } = useApp();
   const router = useRouter();
 
   useEffect(() => {
-    if (isHydrated) {
-      // Check if user is logged in
-      const savedSession = localStorage.getItem('scanner_app_session');
-      if (savedSession) {
-        try {
-          const sessionData = JSON.parse(savedSession);
-          if (sessionData.isLoggedIn && sessionData.user) {
-            router.push(buildScannerUrl("validation", defaultScanInput()));
-            return;
-          }
-        } catch (error) {
-          console.error('Error parsing session:', error);
-        }
-      }
-      // Redirect to login if not logged in
-      router.push("/login");
+    if (!isHydrated) return;
+    if (isLoggedIn) {
+      router.push(buildScannerUrl("validation", defaultScanInput()));
+      return;
     }
-  }, [isHydrated, router]);
+    router.push("/login");
+  }, [isHydrated, isLoggedIn, router]);
 
   // Show loading while hydrating
   return (

@@ -1,21 +1,31 @@
 import { NextResponse } from "next/server";
 import { getSimartDB } from "@/app/lib/db";
+import { readSession } from "@/app/lib/sso-server";
 import type { NextRequest } from "next/server";
 
 interface ScanRequestBody {
   code: string;
   mode: string;
-  user: string;
+  user?: string;
 }
 
 export async function POST(req: NextRequest) {
   let pool;
 
   try {
-    const body: ScanRequestBody = await req.json();
-    const { code, mode, user } = body;
+    const session = readSession(req);
+    if (!session) {
+      return NextResponse.json(
+        { success: false, error: "Sesi login berakhir. Silakan masuk kembali." },
+        { status: 401 }
+      );
+    }
 
-    if (!code || !mode || !user) {
+    const body: ScanRequestBody = await req.json();
+    const { code, mode } = body;
+    const user = session.no_absen;
+
+    if (!code || !mode) {
       return NextResponse.json({
         success: false,
         error: "Data tidak lengkap.",
