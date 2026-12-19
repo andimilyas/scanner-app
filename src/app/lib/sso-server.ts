@@ -119,9 +119,15 @@ export async function exchangeSsoCode(
     cache: "no-store",
   });
   const raw = await res.text();
-  let json: { access_token?: string; error?: string; error_description?: string; message?: string } | null = null;
+  type TokenResponse = {
+    access_token?: string;
+    error?: string;
+    error_description?: string;
+    message?: string;
+  };
+  let json: TokenResponse | null = null;
   try {
-    json = JSON.parse(raw) as typeof json;
+    json = JSON.parse(raw) as TokenResponse;
   } catch {
     json = null;
   }
